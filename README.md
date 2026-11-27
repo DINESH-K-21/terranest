@@ -90,8 +90,6 @@ Create RDS MySQL in the private DB subnet group, enable Multi-AZ, create databas
 
 Do not expose EC2 or RDS directly to the internet. Never put database credentials in React or source control.
 
-## Interview explanation
-"I built TerraNest as a three-tier e-commerce application. The React frontend is served by Nginx on private EC2 instances. Route 53 resolves the domain to an internet-facing ALB. The ALB forwards `/api/*` to private Express API instances and all other paths to the React frontend. Express accesses a private Multi-AZ RDS MySQL database. Frontend and backend EC2 fleets run in Auto Scaling Groups across two Availability Zones. Security groups restrict communication between tiers."
 
 ## Production improvements to discuss
 Authentication/authorization, real payment provider integration, inventory reservation with transactional locking, rate limiting, request logging, CloudWatch alarms, backups, WAF, CI/CD, and secrets management.
