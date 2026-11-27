@@ -1,0 +1,57 @@
+import React, {useEffect,useMemo,useState} from "react";
+import {ArrowRight,ArrowUpRight,Check,Menu,Minus,Plus,Search,ShoppingBag,Trash2,X} from "lucide-react";
+
+const API="/api", CART_KEY="terranest-cart";
+const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(Number(n));
+const readCart=()=>JSON.parse(localStorage.getItem(CART_KEY)||"[]");
+const safe=(v)=>String(v??"");
+function Header({count,page,onNavigate}) {
+  return <header className="header"><a className="brand" href="#/" onClick={e=>{e.preventDefault();onNavigate("home")}}><span>✳</span> TerraNest</a>
+    <nav><button className={page==="home"?"nav-active":""} onClick={()=>onNavigate("home")}>Shop</button><button onClick={()=>onNavigate("story")}>Our story</button>
+    <button className="bag-link" onClick={()=>onNavigate("cart")}>Bag <span>{count}</span></button></nav></header>;
+}
+function ProductCard({p,onAdd,onOpen}) {
+  return <article className="product-card"><div className="image-wrap"><button className="image-button" onClick={()=>onOpen(p.id)}><img src={p.image_url} alt={p.name}/></button>
+    <button className="quick-add" onClick={()=>onAdd(p.id)}>+ Add</button></div>
+    <div className="product-meta"><div><button className="product-name" onClick={()=>onOpen(p.id)}>{p.name}</button><span className="category">{p.category}</span></div><strong>{money(p.price)}</strong></div></article>;
+}
+export default function App(){
+  const [page,setPage]=useState("home"),[products,setProducts]=useState([]),[selected,setSelected]=useState(null);
+  const [cart,setCart]=useState(readCart),[search,setSearch]=useState(""),[category,setCategory]=useState("All"),[sort,setSort]=useState("featured");
+  const [loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [order,setOrder]=useState(null),[form,setForm]=useState({customerName:"",email:"",address:""}),[submitting,setSubmitting]=useState(false);
+
+  const navigate=(next)=>{setPage(next);setNotice("");window.scrollTo(0,0);};
+  useEffect(()=>{localStorage.setItem(CART_KEY,JSON.stringify(cart));},[cart]);
+  useEffect(()=>{let active=true;setLoading(true);setError("");
+    fetch(`${API}/products`).then(r=>{if(!r.ok)throw Error("Could not load products");return r.json();})
+      .then(data=>{if(active)setProducts(data);}).catch(e=>{if(active)setError(e.message);})
+      .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false};
+  },[]);
+  useEffect(()=>{const onHash=()=>{const h=location.hash.replace("#/","");if(h.startsWith("product/")){const id=Number(h.split("/")[1]);setPage("product");fetch(`${API}/products/${id}`).then(r=>r.json()).then(setSelected).catch(()=>setError("Product not found"));}else if(h.startsWith("success/")){const id=h.split("/")[1];setPage("success");fetch(`${API}/orders/${id}`).then(r=>r.json()).then(setOrder).catch(()=>{});}else setPage(h||"home");};window.addEventListener("hashchange",onHash);return()=>window.removeEventListener("hashchange",onHash);},[]);
+  const goProduct=async id=>{setPage("product");setSelected(null);location.hash=`/product/${id}`;try{const r=await fetch(`${API}/products/${id}`);if(!r.ok)throw Error();setSelected(await r.json());}catch{setError("Unable to load this product");}};
+  const add=(id,qty=1)=>{setCart(old=>{const found=old.find(x=>x.id===id);return found?old.map(x=>x.id===id?{...x,quantity:Math.min(10,x.quantity+qty)}:x):[...old,{id,quantity:qty}];});setNotice("Added to your bag.");};
+  const updateQty=(id,delta)=>setCart(old=>old.map(x=>x.id===id?{...x,quantity:Math.max(1,Math.min(10,x.quantity+delta))}:x));
+  const remove=id=>setCart(old=>old.filter(x=>x.id!==id));
+  const visible=useMemo(()=>products.filter(p=>(category==="All"||p.category===category)&&(`${p.name} ${p.description}`.toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>sort==="price_asc"?a.price-b.price:sort==="price_desc"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):a.id-b.id),[products,category,search,sort]);
+  const cartRows=cart.map(item=>({...products.find(p=>p.id===item.id),quantity:item.quantity})).filter(p=>p.id);
+  const total=cartRows.reduce((s,p)=>s+Number(p.price)*p.quantity,0);
+  const placeOrder=async e=>{e.preventDefault();setSubmitting(true);setError("");try{const r=await fetch(`${API}/orders`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,items:cart})});const data=await r.json();if(!r.ok)throw Error(data.error||"Order failed");setCart([]);location.hash=`/success/${data.orderId}`;setPage("success");const detail=await fetch(`${API}/orders/${data.orderId}`).then(x=>x.json());setOrder(detail);}catch(err){setError(err.message);}finally{setSubmitting(false);}};
+  const categories=["All",...new Set(products.map(p=>p.category))].sort((a,b)=>a==="All"?-1:a.localeCompare(b));
+
+  return <><Header count={cart.reduce((s,x)=>s+x.quantity,0)} page={page} onNavigate={next=>{if(next==="story"){setPage("story");document.getElementById("story")?.scrollIntoView({behavior:"smooth"});}else{location.hash=next==="home"?"/":`/${next}`;navigate(next);}}}/>
+    {page==="home"&&<><section className="hero"><div className="hero-copy"><p className="eyebrow">GO A LITTLE FURTHER</p><h1>Good gear.<br/><em>Great outdoors.</em></h1><p>Thoughtful essentials for slower mornings, winding trails and weekends that feel a little longer.</p><button className="button button-light" onClick={()=>document.getElementById("shop").scrollIntoView({behavior:"smooth"})}>Explore the collection <ArrowUpRight size={16}/></button></div><div className="hero-note"><span>01 / 17</span><span>Made for the in-between moments.</span></div></section>
+      <main id="shop" className="shop"><div className="section-head"><div><p className="eyebrow">THE FIELD KIT</p><h2>Find your next favourite.</h2></div><p>17 considered essentials.<br/>No unnecessary extras.</p></div>
+        <div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search the collection..."/></div><select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select><select value={sort} onChange={e=>setSort(e.target.value)}><option value="featured">Featured</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="name">Name</option></select></div>
+        <p className="result-count">{visible.length} products to explore</p>{notice&&<p className="notice">{notice}</p>}
+        {loading?<p className="loading">Gathering the good stuff…</p>:error?<p className="error">{error}. Check that Express and MySQL are running.</p>:<div className="product-grid">{visible.map(p=><ProductCard key={p.id} p={p} onAdd={add} onOpen={goProduct}/>)}</div>}
+      </main><section id="story" className="story"><div><p className="eyebrow">A SMALLER KIND OF ADVENTURE</p><h2>Less stuff.<br/>More stories.</h2></div><p>TerraNest brings together practical, durable pieces that make it easier to step outside — whether that means a mountain trail or your favourite quiet corner.</p></section></>}
+    {page==="story"&&<main className="content"><p className="eyebrow">OUR STORY</p><h1>Less stuff. More stories.</h1><p className="body-copy">TerraNest is a curated collection of useful outdoor essentials. We believe the best gear makes getting outside simpler, not more complicated.</p><button className="button" onClick={()=>navigate("home")}>Explore the collection <ArrowRight size={16}/></button></main>}
+    {page==="product"&&<main className="content"><button className="back" onClick={()=>navigate("home")}>← Back to collection</button>{selected?<div className="product-detail"><img src={selected.image_url} alt={selected.name}/><div><p className="eyebrow">{selected.category}</p><h1>{selected.name}</h1><p className="body-copy">{selected.description}</p><h3>{money(selected.price)}</h3><button className="button" onClick={()=>add(selected.id)}>Add to bag <ArrowRight size={16}/></button>{notice&&<p className="notice">{notice}</p>}</div></div>:<p className="loading">Loading product…</p>}</main>}
+    {page==="cart"&&<main className="content"><p className="eyebrow">YOUR FIELD KIT</p><h1>Your bag.</h1>{!cartRows.length?<div className="empty"><p>Your bag is taking a little breather.</p><button className="button" onClick={()=>navigate("home")}>Explore products <ArrowRight size={16}/></button></div>:<><div className="cart-list">{cartRows.map(p=><div className="cart-row" key={p.id}><img src={p.image_url} alt=""/><div className="cart-product-info"><strong>{p.name}</strong><small>{p.category}</small><span>{money(p.price)}</span></div><div className="qty"><button onClick={()=>updateQty(p.id,-1)}><Minus size={14}/></button>{p.quantity}<button onClick={()=>updateQty(p.id,1)}><Plus size={14}/></button></div><strong>{money(p.price*p.quantity)}</strong><button className="remove" onClick={()=>remove(p.id)} aria-label="Remove"><Trash2 size={17}/></button></div>)}</div><div className="cart-total"><p>Subtotal <strong>{money(total)}</strong></p><small>Shipping calculated separately (demo).</small><button className="button" onClick={()=>navigate("checkout")}>Continue to checkout <ArrowRight size={16}/></button></div></>}</main>}
+    {page==="checkout"&&<main className="content"><p className="eyebrow">ALMOST OUT THE DOOR</p><h1>Delivery details.</h1>{!cartRows.length?<div className="empty">Your bag is empty. <button onClick={()=>navigate("home")}>Shop now</button></div>:<div className="checkout-layout"><form className="checkout-form" onSubmit={placeOrder}><label>Full name<input required minLength="2" value={form.customerName} onChange={e=>setForm({...form,customerName:e.target.value})}/></label><label>Email address<input type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label><label>Delivery address<textarea required minLength="8" rows="3" value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></label><small>Demo checkout only — no card details are collected.</small>{error&&<p className="error">{error}</p>}<button className="button" disabled={submitting}>{submitting?"Placing order…":"Place demo order"} <ArrowRight size={16}/></button></form><aside className="summary"><h3>Order summary</h3>{cartRows.map(p=><p key={p.id}><span>{p.name} × {p.quantity}</span><strong>{money(p.price*p.quantity)}</strong></p>)}<p className="summary-total"><span>Total</span><strong>{money(total)}</strong></p></aside></div>}</main>}
+    {page==="success"&&<main className="content success"><div className="success-icon"><Check/></div><p className="eyebrow">A GOOD CHOICE</p><h1>You're all set.</h1>{order?<><p className="body-copy">Order #{order.id} is {String(order.status).toLowerCase()}. Thank you, {order.customer_name}. Total: {money(order.total)}.</p><div className="summary order-summary">{order.items?.map((i,n)=><p key={n}><span>{i.product_name} × {i.quantity}</span><strong>{money(i.unit_price*i.quantity)}</strong></p>)}</div></>:<p>Your demo order has been placed.</p>}<button className="button" onClick={()=>navigate("home")}>Back to exploring <ArrowRight size={16}/></button></main>}
+    <footer><a className="brand" href="#/">✳ TerraNest</a><span>Made for the moments beyond the map.</span><span>© 2026 TerraNest Demo</span></footer>
+  </>;
+}
