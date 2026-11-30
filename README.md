@@ -74,7 +74,9 @@ cd frontend
 npm install
 npm run build
 ```
-Serve `frontend/dist` with Nginx on private EC2 instances. Configure Nginx to serve the SPA and optionally proxy `/api` to the backend; alternatively, use ALB path routing directly. With ALB path routing, the browser calls same-origin `/api` and ALB forwards it to Express.
+Serve `frontend/dist` with Nginx on EC2 instances. The browser calls same-origin `/api`; route those requests either through an ALB `/api/*` listener rule to the Express target group, or through the Nginx proxy when the ALB does not have that rule.
+
+For Nginx proxying, use `frontend/nginx.conf` and replace `BACKEND_PRIVATE_IP` with the backend EC2 private IP or its private DNS name before testing/reloading Nginx. Allow inbound TCP 3000 on the backend security group from the frontend EC2 security group, and ensure the backend EC2 can reach MySQL on TCP 3306. Express listens on `0.0.0.0:3000`.
 
 ### Backend tier
 Install Node.js 20 on private EC2 instances, copy backend directory, run `npm install`, configure `.env` using secure secret injection, and run with systemd or PM2. Listen on port 3000.
@@ -85,7 +87,7 @@ Create RDS MySQL in the private DB subnet group, enable Multi-AZ, create databas
 ### Security groups
 - ALB SG: inbound 80/443 from internet
 - Frontend SG: inbound 80 from ALB SG
-- Backend SG: inbound 3000 from ALB SG
+- Backend SG: inbound 3000 from ALB SG when using ALB path routing, or from Frontend SG when using the Nginx proxy
 - RDS SG: inbound 3306 from backend SG only
 
 Do not expose EC2 or RDS directly to the internet. Never put database credentials in React or source control.
